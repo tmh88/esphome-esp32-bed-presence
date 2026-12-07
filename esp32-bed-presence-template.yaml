@@ -1,0 +1,92 @@
+# ESP32 Bed Presence Sensor + Bluetooth Proxy
+
+# Substitutions
+substitutions:
+  # Device Names
+  device_name: "bed-presence-sensor"
+  friendly_name: "Bed Presence Sensor"
+  device_description: "Presence Sensor"
+  # Names for each side of the bed
+  side_1_name: "Left Side"
+  side_2_name: "Right Side"
+
+# Basic Config
+esphome:
+  name: "${device_name}"
+  comment: '${device_description}'
+
+esp32:
+  board: lolin32_lite
+  framework:
+    type: esp-idf
+
+# Enable logging
+logger:
+
+# Enable Home Assistant API
+api:
+  encryption:
+    key: !secret api_encryption_key
+
+# OTA Updates (encrypted - reuses the api: encryption key above)
+# Upgrading a device that currently uses an OTA password? Flash its existing
+# config once with ESPHome 2026.9.0+ first (log should show "Encryption:
+# offered, plaintext accepted"), then flash this. Do it before ESPHome 2027.3.0.
+ota:
+  - platform: esphome
+    encryption:
+
+# Wifi Setup
+wifi:
+  ssid: !secret Wifi_SSID
+  password: !secret Wifi_Password
+  min_auth_mode: WPA2
+
+  # Enable fallback hotspot (captive portal) in case wifi connection fails
+  ap:
+    ssid: "${device_name} Hotspot"
+    password: !secret Fallback_Wifi_Password
+
+# Enable captive portal on fallback wifi
+captive_portal:
+
+time:
+  - platform: homeassistant
+
+# Device Specific Config
+esp32_ble_tracker:
+  scan_parameters:
+    interval: 320ms                     # BLE shares the radio with wifi -
+    window: 300ms                       # keep the window at or below 600ms
+    active: true
+
+bluetooth_proxy:
+  active: true
+
+binary_sensor:
+  # Pressure mat / contact sensor - side 1 (closes to GND when occupied)
+  - platform: gpio
+    pin:
+      number: GPIO12
+      inverted: true
+      mode: INPUT_PULLUP
+      # GPIO12 is a strapping pin (must be low at boot). OK as long as the sensor
+      # only pulls it to ground and there is no external pull-up resistor.
+      ignore_strapping_warning: true
+    name: "${side_1_name} Occupancy Sensor"
+    device_class: occupancy
+    filters:
+      - delayed_on: 5s
+      - delayed_off: 30s
+
+  # Pressure mat / contact sensor - side 2 (closes to GND when occupied)
+  - platform: gpio
+    pin:
+      number: GPIO14
+      inverted: true
+      mode: INPUT_PULLUP
+    name: "${side_2_name} Occupancy Sensor"
+    device_class: occupancy
+    filters:
+      - delayed_on: 5s
+      - delayed_off: 30s
